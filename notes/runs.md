@@ -23,8 +23,10 @@ python -m gnn.train --cache cache/novel_premises_full --epochs 25 --patience 5 \
 | v3 `full_v3` | c517d63 | `--in-file-negatives 1 --random-negatives 2` | hard negatives (ReProver-style) | 24 | 0.094 |
 | v4 `full_v4` | 6f29ce2 | `--in-file-negatives 1 --random-negatives 1 --seen-negatives 1` | one random negative from training premises instead | 25 (still improving) | 0.104 |
 | v5 `full_v5_l0` | 454f42e | v4 flags + `--layers 0` | ablation: no message passing (does structure help?) | 21 (ran all 25) | 0.076 |
-| v6 `full_v6_d128` | *(next push)* | v4 flags + `--dim 128` | bigger model | planned | |
-| v7 `full_v7_cos40` | *(next push)* | v4 flags + `--epochs 40 --lr-schedule cosine` | longer training with lr decay | planned | |
+| v6 `full_v6_d128` | 84bf5af | v4 flags + `--dim 128` (4.76 M params) | bigger model | 16 (stopped by hand after 20) | 0.111 |
+| v7 `full_v7_cos40` | 84bf5af | v4 flags + `--epochs 40 --patience 8 --lr-schedule cosine` | longer training with lr decay | 13 (early stop at 21) | 0.096 |
+| v8 `full_v8_text` | 93d2e3d | v4 flags + `--encoder text` (byte Transformer, 1.40 M params) | GNN vs text encoder | 8 (early stop at 13; ~55-60 min/epoch, 5.6 GB) | 0.076 |
+| v4 seeds 43, 44 `full_v4_s43`, `full_v4_s44` | 2a5dd45 | v4 flags + `--seed 43` / `--seed 44` (supervisor, 2026-12-04) | seed noise of the main GNN result; GNN epoch time | started 2026-12-09, run one after another, test eval after each | |
 
 Commits for v2-v5 are from git history (the code was pushed and pulled right before each run). From the next push
 on, every checkpoint stores `git_commit` and all `args` itself, and the log prints them at the top.
@@ -42,11 +44,34 @@ Filtered ranking, ties count half, metrics per (step, premise) pair.
 | v2 | 4.0% | 12.9% | 32.4% | 0.071 | 428 | 0.044 | 0.141 |
 | v3 | 4.4% | 17.7% | 43.1% | 0.090 | 166 | 0.082 | 0.112 |
 | v4 | 4.9% | 18.1% | 43.9% | 0.094 | 153 | 0.084 | 0.121 |
-| v5 | | | | | | | |
+| v5 (no message passing) | 3.8% | 15.3% | 38.6% | 0.078 | 230 | 0.068 | 0.104 |
+| v6 | 5.1% | 20.0% | 46.9% | 0.102 | 121 | 0.091 | 0.130 |
 
 Seen = the premise occurs in a training pair (6,912 val pairs); unseen = it does not (2,566 val pairs).
 Checkpoints were selected on 1,000 of these val states, so val numbers are slightly optimistic;
 final numbers come from the test set, evaluated once at the end.
+
+### LeanDojo-style metrics (per proof step, as in ReProver's evaluate.py; `--metrics leandojo`)
+
+3,906 val steps, 2.24 gold premises per step. R@k = share of the step's gold premises in the top k; MRR = 1 / rank
+of the first gold premise, 0 below rank 100. Comparable in definition to the LeanDojo paper (which reports test).
+
+| method | R@1 | R@10 | MRR |
+|---|---|---|---|
+| BM25, symbol tokens | 3.82% | 13.61% | 0.108 |
+| BM25, all tokens | 5.72% | 18.95% | 0.154 |
+| v5 (no message passing) | 4.93% | 18.69% | 0.144 |
+| v4 | 6.18% | 21.31% | 0.174 |
+| v6 | 6.55% | 23.13% | 0.187 |
+| *LeanDojo paper, BM25 (Lean 3, novel_premises, test)* | *5.9%* | *15.5%* | *0.14* |
+| *LeanDojo paper, ReProver (Lean 3, novel_premises, test)* | *9.1%* | *27.6%* | *0.24* |
+
+Encoding all 179,842 premises (+ states), GPU shared with v8 training: ~475 s for v4 and v6, 22 s for v5.
+ALONE on the GPU (final evals): v4 12.4 s, v6 12.3 s, v5 1.9 s, text v8 16.7 s. So the 475 s was GPU contention;
+inference cost of GNN and text is similar. The per-edge-type loop still makes v4 ~6x slower than v5.
+
+Finding: v5 (learned bag of symbols) = BM25 (per-pair MRR 0.078 both); message passing (v4) adds +21% MRR on full
+val and lifts the model above BM25, on seen (+24%) and unseen (+16%) premises.
 
 ## Findings so far
 - Hard negatives: MRR 0.071 -> 0.094, median rank 428 -> 153 (v2 -> v4). Cost: worse on unseen premises (0.141 -> 0.121).
@@ -61,3 +86,68 @@ final numbers come from the test set, evaluated once at the end.
   full data.
 - v4 beats BM25 overall (MRR +20%, median rank 153 vs 485) and on seen premises (MRR 2.4x), but BM25 stays clearly
   better on unseen premises (0.193 vs 0.121).
+
+## v8 (text) vs GNN
+
+Best MRR on the 1,000 fixed val states: text 0.076 (epoch 8) = v5 GNN without message passing 0.076 (~ BM25 level)
+< v4 GNN 0.104 (+36%) < v6 0.111. Text overfits early: val loss 1.77 (ep 4) -> 1.93 (ep 13), unseen MRR 0.096 (ep 2)
+-> 0.073 (ep 13). At equal epochs the GNN is ahead from epoch 3 on every metric (text led R@100 / median only until
+epoch ~6). Cost: ~55-60 min per text epoch, 5.6 GB peak GPU memory.
+Threat to validity: text ran with the GNN's lr (3e-4, constant, no warmup).
+
+Full val, v8: R@1 3.1%, R@10 13.2%, R@100 36.0%, MRR 0.066, median 253, seen 0.059, unseen 0.084;
+LeanDojo-style 3.44% / 15.04% / 0.119.
+
+Pending on the big machine: v4 seed 43 (also gives GNN epoch times), clean training-time measurement.
+
+## TEST set (novel_premises, evaluated once, best-MRR checkpoints)
+
+Per pair (our protocol):
+
+| method | R@1 | R@10 | R@100 | MRR | median rank | seen: MRR | unseen: MRR |
+|---|---|---|---|---|---|---|---|
+| BM25, symbol tokens | 2.0% | 9.7% | 25.8% | 0.048 | 2,916 | 0.020 | 0.132 |
+| BM25, all tokens | 3.6% | 12.6% | 29.9% | 0.068 | 841 | 0.029 | 0.189 |
+| v8 text Transformer (1.40 M) | 2.7% | 13.1% | 38.9% | 0.064 | 212 | 0.057 | 0.083 |
+| v5 GNN, no message passing | 3.4% | 14.6% | 37.8% | 0.072 | 256 | 0.061 | 0.108 |
+| v4 GNN (1.56 M) | 4.4% | 18.4% | 44.6% | 0.092 | 152 | 0.080 | 0.127 |
+| v6 GNN dim 128 (4.76 M) | 5.3% | 19.4% | 46.2% | 0.101 | 130 | 0.092 | 0.130 |
+
+LeanDojo-style (per step):
+
+| method | R@1 | R@10 | MRR |
+|---|---|---|---|
+| BM25, symbol tokens | 3.18% | 13.49% | 0.104 |
+| BM25, all tokens | 5.76% | 17.98% | 0.152 |
+| v8 text | 3.33% | 15.13% | 0.120 |
+| v5 | 4.48% | 17.77% | 0.145 |
+| v4 | 6.19% | 22.22% | 0.180 |
+| v6 | 7.09% | 23.89% | 0.200 |
+| *ReProver, LeanDojo Benchmark 4 (paper, Table B; mathlib4 3ce43c1, Oct 2023)* | *9.8%* | *32.1%* | *0.24* |
+
+Test agrees with val in all rankings. GNN v4 vs same-size text: MRR +44%. Message passing (v5 -> v4): +28%.
+v6 reaches 83% of ReProver's MRR and 74% of its R@10 (different mathlib versions; small protocol differences).
+
+## v4 seeds 43, 44 (supervisor, 2026-12-04; started 2026-12-09)
+
+GNN epoch time, measured ALONE on the GPU (commit 2a5dd45): train 10.5-10.6 min per epoch, peak GPU memory 0.08 GB
+(text v8: 55-62 min, 5.57 GB -> GNN ~5.5x faster, ~70x less memory). 25 epochs incl. retrieval eval ~5 h per seed.
+
+Best MRR on the 1,000 fixed val states: seed 42 (original v4) 0.104 (ep 25); seed 43 0.093 (ep 23); seed 44 0.097
+(ep 25, still improving, like seed 42). Mean 0.098 +- 0.005 (sample sd); seed 42 ~6% above the mean.
+
+CAUTION: the loop's eval used runs/full_v4_s{S}.pt = best VAL-LOSS checkpoint (s43: epoch 20, test MRR 0.088). Not
+comparable: all other test numbers use *_best_mrr.pt. Re-evaluated with full_v4_s{S}_best_mrr.pt (2026-12-11):
+
+TEST, best-MRR checkpoints (per pair; LeanDojo-style per step):
+
+| seed | ckpt epoch | R@1 | R@10 | R@100 | MRR | median | unseen MRR | LD R@1 | LD R@10 | LD MRR |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 42 | 25 | 4.4% | 18.4% | 44.6% | 0.092 | 152 | 0.127 | 6.19% | 22.22% | 0.180 |
+| 43 | 23 | 4.2% | 17.6% | 42.6% | 0.086 | 174 | 0.114 | 5.52% | 21.08% | 0.172 |
+| 44 | 25 | 4.2% | 17.8% | 42.7% | 0.088 | 168 | 0.126 | 5.88% | 21.98% | 0.176 |
+| mean +- sd | | 4.3 +- 0.1% | 17.9 +- 0.4% | 43.3 +- 1.1% | 0.089 +- 0.003 | 165 +- 11 | 0.122 +- 0.007 | 5.86 +- 0.34% | 21.76 +- 0.60% | 0.176 +- 0.004 |
+
+With the 3-seed mean: v4 vs text (0.064) +39% (was +44% with seed 42 only); v4 vs v5 (0.072) +23% (was +28%);
+v6 (0.101, 1 seed) vs v4 mean +14%, ~4 sd of the v4 seed spread, so the size gain looks real but small.
+v4 LD MRR 0.176 = 73% of ReProver (0.24). Seed spread (sd 0.003 MRR, ~3.5%) is far smaller than the GNN-vs-text gap.
