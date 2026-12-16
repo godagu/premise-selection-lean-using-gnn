@@ -151,3 +151,16 @@ TEST, best-MRR checkpoints (per pair; LeanDojo-style per step):
 With the 3-seed mean: v4 vs text (0.064) +39% (was +44% with seed 42 only); v4 vs v5 (0.072) +23% (was +28%);
 v6 (0.101, 1 seed) vs v4 mean +14%, ~4 sd of the v4 seed spread, so the size gain looks real but small.
 v4 LD MRR 0.176 = 73% of ReProver (0.24). Seed spread (sd 0.003 MRR, ~3.5%) is far smaller than the GNN-vs-text gap.
+
+## Running example: Nat.Coprime.coprime_dvd_left (val), gnn/example_ranks.py (2026-12-16)
+
+Per-pair filtered rank of the gold premise among 6,682 accessible premises (file in Batteries; median over val ~58k):
+
+| step | gold | BM25 sym | BM25 all | text v8 | v5 no MP | v4 GNN (s42) |
+|---|---|---|---|---|---|---|
+| 1 apply eq_one_of_dvd_one | Nat.eq_one_of_dvd_one (seen) | 279.5 | 50 | 20 | 239 | 46 |
+| 2 rw [Coprime] at H2 | Nat.Coprime (seen) | 655.5 | 446.5 | 24 | 303.5 | 172 |
+| 3 have := ...of_dvd_left | Nat.gcd_dvd_gcd_of_dvd_left (unseen) | 954.5 | 20.5 | 17 | 5.5 | 9 |
+
+Anecdote only: text wins steps 1-2 here although GNN wins on average. GNN step-1 top 5 all Coprime lemmas; step-2 top 5
+gcd lemmas (H2 : k.Coprime n is only a text bag in the graph). Encoding times: v4 13.4 s, v5 2.0 s, v8 16.8 s.
