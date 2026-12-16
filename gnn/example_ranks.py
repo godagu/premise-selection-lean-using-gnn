@@ -6,8 +6,12 @@ removed from the candidates; ties count half), plus the top-5 premises each meth
     python -m gnn.example_ranks --cache cache/novel_premises_full --benchmark ~/data/leandojo_benchmark_4 \
         --split novel_premises --part val --theorem Nat.Coprime.coprime_dvd_left \
         --checkpoint GNN=runs/full_v4_best_mrr.pt --checkpoint TEXT=runs/full_v8_text_best_mrr.pt
+
+With --csv FILE, instead writes the rank of EVERY pair of the part for every method (one column per method), to find
+other examples:  ... --csv val_ranks.csv
 """
 import argparse
+import csv
 import time
 from pathlib import Path
 
@@ -44,6 +48,11 @@ def show(label: str, task: RetrievalTask, score_fn, theorem: str, top: int) -> N
                 print(f"    {i}. {task.premises.names[p]}  {scores[p]:.4f}")
 
 
+def pair_order(task: RetrievalTask) -> list[int]:
+    """Pair indices in the order task.rank() returns their ranks."""
+    return [k for s in task.ranked_states for k in task.by_state[s]]
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--cache", type=Path, required=True)
@@ -56,13 +65,29 @@ def main() -> None:
     ap.add_argument("--no-bm25", action="store_true")
     ap.add_argument("--top", type=int, default=5)
     ap.add_argument("--device", default="auto")
+    ap.add_argument("--csv", type=Path, help="write the ranks of all pairs of the part to this file instead")
     args = ap.parse_args()
+    columns: dict[str, np.ndarray] = {}
+    base = None
+
+    def record(label, task, score_fn):
+        nonlocal base
+        if base is None:
+            base = task
+        ranks, counts, _ = task.rank(score_fn, verbose=False)
+        assert pair_order(task) == pair_order(base), "pair order differs between methods"
+        columns[label] = ranks
+        columns["candidates"] = counts
 
     if not args.no_bm25:
         task = RetrievalTask(args.cache, args.benchmark, args.split, args.part)
         vocab = TokenVocab.load(args.cache / "vocab.json")
         for tokens in ("sym", "all"):
-            show(f"BM25 ({tokens} tokens)", task, bm25_score_fn(task, vocab, tokens), args.theorem, args.top)
+            fn = bm25_score_fn(task, vocab, tokens)
+            if args.csv:
+                record(f"BM25_{tokens}", task, fn)
+            else:
+                show(f"BM25 ({tokens} tokens)", task, fn, args.theorem, args.top)
 
     if args.checkpoint:
         import torch
@@ -81,7 +106,23 @@ def main() -> None:
             score_fn = model_score_fn(model, task, device, verbose=False)
             print(f"\n[{label}: {path}, {encoder_kind(config)} encoder, epoch {checkpoint.get('epoch')}, "
                   f"encoded in {time.time() - started:.1f}s]")
-            show(label, task, score_fn, args.theorem, args.top)
+            if args.csv:
+                record(label, task, score_fn)
+            else:
+                show(label, task, score_fn, args.theorem, args.top)
+
+    if args.csv:
+        order = pair_order(base)
+        methods = [m for m in columns if m != "candidates"]
+        with open(args.csv, "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(["pair", "state", "step", "theorem", "file", "gold", "seen", "candidates"] + methods)
+            for i, k in enumerate(order):
+                target = int(base.pairs["premise_idx"][k])
+                w.writerow([k, int(base.pairs["state_idx"][k]), int(base.pairs["step"][k]), base.pairs["thm"][k],
+                            base.pairs["file"][k], base.premises.names[target], int(target in base.seen),
+                            int(columns["candidates"][i])] + [f"{columns[m][i]:g}" for m in methods])
+        print(f"wrote {len(order)} pairs x {len(methods)} methods to {args.csv}")
 
 
 if __name__ == "__main__":
