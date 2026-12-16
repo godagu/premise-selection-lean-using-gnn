@@ -167,3 +167,15 @@ gcd lemmas (H2 : k.Coprime n is only a text bag in the graph). Encoding times: v
 
 v4 seen / unseen test MRR per seed (eval_v4_s4{3,4}_best_mrr.log, 2026-12-16): seed 42 0.080 / 0.127, seed 43 0.078 / 0.114,
 seed 44 0.076 / 0.126 -> seen 0.078 +- 0.002, unseen 0.122 +- 0.007 (sample sd). Test: 10,914 pairs (8,252 seen, 2,662 unseen).
+
+## Per-pair comparison GNN v4 (s42) vs TEXT v8 on VAL (gnn/pick_examples.py, 2026-12-16)
+
+9,478 val pairs: GNN ranks the gold premise better in 55.6%, text in 43.3%, ties 1.1%; median rank ratio text/GNN = 1.38.
+Seen pairs: GNN better in 56.2% of 6,912; unseen: 53.9% of 2,566. So the MRR gap (+39..44%) comes from a modest,
+consistent edge on most pairs, not from a few huge wins. Candidate examples (short single-premise states):
+- WithTop.mul_eq_top_iff, gold WithTop.mul_def (unseen): GNN 2, no-MP 442, text 1360, BM25 all 26 -> message passing matters
+- trop_sum, gold Multiset.trop_sum (unseen): GNN 1, no-MP 379, text 619, BM25 1
+- ByteArray.append_data, gold ByteArray.append_eq (unseen): text 2, GNN 3203, no-MP 139
+- glued_cover_cocycle (snd/fst): BM25 1, text 4/7, GNN 463/275
+- typical: CharP.neg_one_ne_one, gold Nat.le_of_dvd: GNN 60, text 77, BM25 all 423, sym 18248
+- typical: discrim_lt_zero_of_neg, gold neg_mul: GNN 4, no-MP 2.5, text 6, BM25 all 976
