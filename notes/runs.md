@@ -164,3 +164,6 @@ Per-pair filtered rank of the gold premise among 6,682 accessible premises (file
 
 Anecdote only: text wins steps 1-2 here although GNN wins on average. GNN step-1 top 5 all Coprime lemmas; step-2 top 5
 gcd lemmas (H2 : k.Coprime n is only a text bag in the graph). Encoding times: v4 13.4 s, v5 2.0 s, v8 16.8 s.
+
+v4 seen / unseen test MRR per seed (eval_v4_s4{3,4}_best_mrr.log, 2026-12-16): seed 42 0.080 / 0.127, seed 43 0.078 / 0.114,
+seed 44 0.076 / 0.126 -> seen 0.078 +- 0.002, unseen 0.122 +- 0.007 (sample sd). Test: 10,914 pairs (8,252 seen, 2,662 unseen).
