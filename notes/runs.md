@@ -179,3 +179,14 @@ consistent edge on most pairs, not from a few huge wins. Candidate examples (sho
 - glued_cover_cocycle (snd/fst): BM25 1, text 4/7, GNN 463/275
 - typical: CharP.neg_one_ne_one, gold Nat.le_of_dvd: GNN 60, text 77, BM25 all 423, sym 18248
 - typical: discrim_lt_zero_of_neg, gold neg_mul: GNN 4, no-MP 2.5, text 6, BM25 all 976
+
+## Big machine specs and per-epoch validation MRR (pasted 2026-12-21)
+
+NVIDIA GeForce RTX 4070 (12,282 MiB), AMD Ryzen 5 8400F 6-core, 30 GiB RAM, torch 2.5.1+cu121 (CUDA 12.1).
+Parameters from logs: v4 seeds 1,558,977; v6 4,756,353; v7 1,558,977; v8 text 1,403,393. v2-v5 logs predate the
+"parameters:" line; v5 (0 layers) computed from the code: 739,008 embeddings + 12,352 readout + 8,320 heads + 1 = 759,681.
+MRR on the 1,000 fixed val states per epoch:
+v4 (GNN): .0382 .0568 .0653 .0692 .0712 .0757 .0831 .0814 .0850 .0865 .0893 .0879 .0918 .0946 .0917 .0924 .0933 .0952
+          .0947 .0982 .0965 .0985 .0983 .1016 .1035
+v8 (text): .0411 .0519 .0539 .0610 .0619 .0645 .0611 .0762 .0639 .0748 .0759 .0691 .0662 (early stop after 13)
+v8 train time per epoch (min): 61.8 60.3 60.3 60.4 57.7 55.9 55.2 56.5 55.2 55.2 55.2 55.2 55.2
