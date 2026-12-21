@@ -190,3 +190,10 @@ v4 (GNN): .0382 .0568 .0653 .0692 .0712 .0757 .0831 .0814 .0850 .0865 .0893 .087
           .0947 .0982 .0965 .0985 .0983 .1016 .1035
 v8 (text): .0411 .0519 .0539 .0610 .0619 .0645 .0611 .0762 .0639 .0748 .0759 .0691 .0662 (early stop after 13)
 v8 train time per epoch (min): 61.8 60.3 60.3 60.4 57.7 55.9 55.2 56.5 55.2 55.2 55.2 55.2 55.2
+
+## Parser cost (measured 2026-12-21, laptop AMD Ryzen 5 PRO 8640HS, one process)
+
+Graph building only (`premise_graph` / `state_graph` of gnn/build_cache.py), no featurization or saving:
+- 180,973 corpus premises -> 179,842 graphs: 41.1 s (0.23 ms each)
+- distinct annotated states: train 158,013 in 71.5 s, val 4,129 in 2.1 s, test 4,346 in 2.4 s (~0.5 ms each)
+- total ~2 min; negligible next to training (10.5 min per GNN epoch).
