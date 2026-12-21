@@ -197,3 +197,5 @@ Graph building only (`premise_graph` / `state_graph` of gnn/build_cache.py), no 
 - 180,973 corpus premises -> 179,842 graphs: 41.1 s (0.23 ms each)
 - distinct annotated states: train 158,013 in 71.5 s, val 4,129 in 2.1 s, test 4,346 in 2.4 s (~0.5 ms each)
 - total ~2 min; negligible next to training (10.5 min per GNN epoch).
+- Big machine (Ryzen 5 8400F), premises only: 180,973 -> 179,842 graphs in 39.7 s. States could not be timed there
+  (no raw split files on that machine, only the cache).
