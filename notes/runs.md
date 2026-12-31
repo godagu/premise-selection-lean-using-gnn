@@ -199,3 +199,15 @@ Graph building only (`premise_graph` / `state_graph` of gnn/build_cache.py), no 
 - total ~2 min; negligible next to training (10.5 min per GNN epoch).
 - Big machine (Ryzen 5 8400F), premises only: 180,973 -> 179,842 graphs in 39.7 s. States could not be timed there
   (no raw split files on that machine, only the cache).
+
+## v5 (no message passing) seeds 43, 44 (2026-12-31, commit 990a558, alone on the GPU)
+
+Train time 0.8-0.9 min per epoch (v4: 10.5 min), peak GPU memory 0.04 GB; both ran all 25 epochs (~23 min per run
+incl. eval). Best MRR on the 1,000 val states: s42 0.076 (ep 21), s43 0.0738 (ep 25), s44 0.0769 (ep 24) -> 0.076 +- 0.002.
+
+TEST, per pair: s43 R@1 3.5 R@10 14.3 R@100 37.7 MRR 0.073 median 238, seen 0.064 unseen 0.103;
+                s44 R@1 3.4 R@10 14.8 R@100 38.3 MRR 0.075 median 258, seen 0.065 unseen 0.109.
+TEST, per step: s43 4.21 / 17.29 / 0.142; s44 4.24 / 17.95 / 0.144.
+3 seeds (42-44, sample sd): R@1 3.4 +- 0.1, R@10 14.6 +- 0.3, R@100 37.9 +- 0.3, MRR 0.073 +- 0.002, median 251 +- 11,
+seen 0.063 +- 0.002, unseen 0.107 +- 0.003; per step 4.31 +- 0.15 / 17.67 +- 0.34 / 0.144 +- 0.002.
+Message passing (v4 0.089) vs v5 0.073: +21% MRR (was +23% with seed 42 only).
