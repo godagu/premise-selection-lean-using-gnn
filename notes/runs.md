@@ -211,3 +211,16 @@ TEST, per step: s43 4.21 / 17.29 / 0.142; s44 4.24 / 17.95 / 0.144.
 3 seeds (42-44, sample sd): R@1 3.4 +- 0.1, R@10 14.6 +- 0.3, R@100 37.9 +- 0.3, MRR 0.073 +- 0.002, median 251 +- 11,
 seen 0.063 +- 0.002, unseen 0.107 +- 0.003; per step 4.31 +- 0.15 / 17.67 +- 0.34 / 0.144 +- 0.002.
 Message passing (v4 0.089) vs v5 0.073: +21% MRR (was +23% with seed 42 only).
+
+## Extra seeds: v3 and v2 (2027-01-01)
+
+Validation MRR (1,000 states, best epoch): v3 s43 0.0941 (ep 25), s44 0.0940 (ep 17) -> with s42 0.094: 0.094 +- <0.001.
+v4 for comparison: 0.104 / 0.093 / 0.097 = 0.098 +- 0.006, so v3 vs v4 is within seed spread.
+v2 s43 0.0742 (ep 22); s42 0.076; s44 lost to a power cut after 03:07, restarted 12:27 with --resume (2c86ace).
+
+Test, per pair (R@1 / R@10 / R@100 / MRR / median; seen MRR, unseen MRR):
+- v3 s43: 4.4 / 17.5 / 43.5 / 0.088 / 162; 0.080, 0.116
+- v3 s44: 3.8 / 17.1 / 42.4 / 0.084 / 172; 0.072, 0.122
+- v2 s43: 3.1 / 12.0 / 32.7 / 0.063 / 426; 0.041, 0.130
+Per step (R@1 / R@10 / MRR): v3 s43 5.88 / 20.82 / 0.173; v3 s44 5.22 / 20.70 / 0.166; v2 s43 4.72 / 16.01 / 0.134.
+v2 per epoch 10.2 min train time (same as v4, not faster despite 4x fewer premise columns).
