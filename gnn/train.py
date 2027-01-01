@@ -26,6 +26,12 @@ are also printed at the top of the log.
 Learning rate: --lr-schedule constant (default, as in runs v2-v5) or cosine (decays from
 --learning-rate to 0 over --epochs, stepped every batch; optional linear --warmup-steps).
 The cosine length is always --epochs, even if early stopping ends the run sooner.
+
+Resuming: after every epoch the full training state (weights, optimizer, lr scheduler, RNG states,
+best-so-far values, early-stopping counter) is written to <output>_last.pt. With --resume, a run
+whose <output>_last.pt exists continues from the next epoch (same batches and negatives, since they
+are derived from (seed, epoch)); without that file it starts normally. Append to the log (>>) when
+resuming. A finished run (all epochs or early stop) is not continued.
 """
 import argparse
 import math
@@ -161,6 +167,8 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default="auto", help="auto, cpu, cuda, or another torch device")
     parser.add_argument("--output", type=Path, default=Path("runs/twin_tower.pt"))
+    parser.add_argument("--resume", action="store_true",
+                        help="continue from <output>_last.pt if it exists (e.g. after a power cut)")
     args = parser.parse_args()
 
     if args.dim is None:
@@ -261,7 +269,50 @@ def main() -> None:
     best_mrr_path = args.output.with_name(f"{args.output.stem}_best_mrr{args.output.suffix}")
     best_stopping_metric = float("inf") if args.early_stopping_metric == "val_loss" else float("-inf")
     stale_epochs = 0
-    for epoch in range(args.epochs):
+    last_path = args.output.with_name(f"{args.output.stem}_last{args.output.suffix}")
+    start_epoch, finished = 0, False
+    if args.resume and last_path.exists():
+        state = torch.load(last_path, map_location=device, weights_only=False)
+        ignore_keys = {"resume", "device"}
+        old = {k: v for k, v in state["args"].items() if k not in ignore_keys}
+        new = {k: v for k, v in run_args.items() if k not in ignore_keys}
+        if old != new:
+            diff = {k: (old.get(k), new.get(k)) for k in set(old) | set(new) if old.get(k) != new.get(k)}
+            raise SystemExit(f"--resume: options differ from the saved run {last_path}: {diff}")
+        model.load_state_dict(state["model_state_dict"])
+        optimizer.load_state_dict(state["optimizer_state_dict"])
+        if scheduler is not None:
+            scheduler.load_state_dict(state["scheduler_state_dict"])
+        (best_val_loss, best_loss_epoch, best_val_top1, best_top1_loss, best_top1_epoch,
+         best_mrr, best_mrr_epoch, best_stopping_metric, stale_epochs) = state["best"]
+        random.setstate(state["rng"]["python"])
+        np.random.set_state(state["rng"]["numpy"])
+        torch.set_rng_state(state["rng"]["torch"])
+        if torch.cuda.is_available() and state["rng"]["cuda"] is not None:
+            torch.cuda.set_rng_state_all(state["rng"]["cuda"])
+        start_epoch, finished = state["epoch"], state["finished"]
+        print(f"resumed from {last_path}: {start_epoch} epochs done"
+              + (" (run already finished)" if finished else f", continuing with epoch {start_epoch + 1}"))
+    elif args.resume:
+        print(f"--resume: no {last_path} yet, starting from epoch 1")
+
+    def save_last(epoch_done: int, done: bool) -> None:
+        state = {
+            "model_state_dict": model.state_dict(),
+            "optimizer_state_dict": optimizer.state_dict(),
+            "scheduler_state_dict": scheduler.state_dict() if scheduler is not None else None,
+            "epoch": epoch_done, "finished": done, "args": run_args, "git_commit": commit,
+            "best": (best_val_loss, best_loss_epoch, best_val_top1, best_top1_loss, best_top1_epoch,
+                     best_mrr, best_mrr_epoch, best_stopping_metric, stale_epochs),
+            "rng": {"python": random.getstate(), "numpy": np.random.get_state(), "torch": torch.get_rng_state(),
+                    "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None},
+        }
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        tmp = last_path.with_name(last_path.name + ".tmp")
+        torch.save(state, tmp)
+        tmp.replace(last_path)                      # atomic: a power cut never leaves a half-written file
+
+    for epoch in range(start_epoch, args.epochs if not finished else start_epoch):
         epoch_started = time.time()
         if device.type == "cuda":
             torch.cuda.reset_peak_memory_stats(device)
@@ -342,7 +393,9 @@ def main() -> None:
             stale_epochs = 0
         else:
             stale_epochs += 1
-        if args.patience and stale_epochs >= args.patience:
+        stop = bool(args.patience and stale_epochs >= args.patience)
+        save_last(epoch + 1, stop or epoch + 1 == args.epochs)
+        if stop:
             print(f"early stopping after {stale_epochs} epochs without {args.early_stopping_metric} improvement")
             break
 
