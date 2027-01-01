@@ -224,3 +224,5 @@ Test, per pair (R@1 / R@10 / R@100 / MRR / median; seen MRR, unseen MRR):
 - v2 s43: 3.1 / 12.0 / 32.7 / 0.063 / 426; 0.041, 0.130
 Per step (R@1 / R@10 / MRR): v3 s43 5.88 / 20.82 / 0.173; v3 s44 5.22 / 20.70 / 0.166; v2 s43 4.72 / 16.01 / 0.134.
 v2 per epoch 10.2 min train time (same as v4, not faster despite 4x fewer premise columns).
+- v2 s44 (after restart with --resume): best val MRR 0.0758 (ep 19, early stop). Test per pair 3.4 / 12.5 / 32.3 / 0.066 / 415; seen 0.040, unseen 0.149. Per step 5.37 / 16.70 / 0.142.
+  v2 over 3 seeds (val): 0.076 / 0.074 / 0.076 = 0.075 +- 0.001. Batch A finished 2027-01-01 16:45.
